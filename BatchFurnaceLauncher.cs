@@ -5,6 +5,8 @@ using System.Windows.Forms;
 
 internal static class BatchFurnaceLauncher
 {
+    private const string InstallLine = "irm https://assetfurnace.com/install.ps1 | iex";
+
     [STAThread]
     private static void Main()
     {
@@ -25,9 +27,26 @@ internal static class BatchFurnaceLauncher
         }
         if (interpreter == null)
         {
-            MessageBox.Show("Batch Furnace needs the AssetFurnace installation to make 3D models.\n\n" +
-                "Expected it here:\n" + root + "\n\nInstall AssetFurnace there, or set ASSETFURNACE_HOME to its folder.",
-                "AssetFurnace not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // A new user: offer AssetFurnace's free, official installer (in a window they can watch).
+            var answer = MessageBox.Show("Batch Furnace needs AssetFurnace, the free app that makes the 3D models " +
+                "on your own PC (Windows with an NVIDIA graphics card).\n\nIt wasn't found here:\n" + root +
+                "\n\nInstall it now? A PowerShell window opens and runs AssetFurnace's official installer:\n" +
+                InstallLine + "\n\nWhen it has finished, open Batch Furnace again and press " +
+                "\"Set up the free model\" for the last step.\n\n" +
+                "(Installed it somewhere else? Press No and set ASSETFURNACE_HOME to its folder.)",
+                "AssetFurnace not found", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer == DialogResult.Yes)
+            {
+                var install = new ProcessStartInfo("powershell.exe",
+                    "-NoExit -NoProfile -ExecutionPolicy Bypass -Command \"" + InstallLine + "\"");
+                install.UseShellExecute = true;
+                try { Process.Start(install); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Couldn't open PowerShell.\n\n" + ex.Message, "Batch Furnace",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
             return;
         }
 

@@ -76,6 +76,33 @@ def studio_alive(studio) -> bool:
         return False
 
 
+def setup_check() -> list[tuple[bool | None, str]]:
+    """Is the free 3D model ready? Read-only: never starts the studio, never downloads.
+    Returns lines of (True = good, False = missing, None = can't tell yet, text)."""
+    if not (FURNACE / "image_to_3dlab").is_dir():
+        return [(False, f"AssetFurnace not found in {FURNACE}")]
+    lines: list[tuple[bool | None, str]] = [(True, f"AssetFurnace found in {FURNACE}")]
+    try:
+        af = furnace()
+        studio = af.Studio(start=lambda: None)
+    except Exception as e:
+        return lines + [(False, f"AssetFurnace couldn't be loaded ({e.__class__.__name__})")]
+    if not studio_alive(studio):
+        return lines + [(None, "The studio is closed, so the 3D model can't be checked. "
+                               "Press Open Setup & Status to start it.")]
+    lines.append((True, "The studio is running"))
+    try:
+        engines = af.ready_engines(studio.get("api/catalog"))
+    except Exception as e:
+        return lines + [(None, f"Couldn't ask the studio ({e.__class__.__name__})")]
+    if engines:
+        names = ", ".join(str(b.get("label") or b.get("name") or b.get("id")) for b in engines)
+        lines.append((True, f"Ready to use: {names}"))
+    else:
+        lines.append((False, "No 3D model set up yet: install Pixal3D (step 2)"))
+    return lines
+
+
 # --------------------------------------------------------------------------- settings
 _settings_lock = threading.Lock()
 
@@ -296,7 +323,8 @@ class Batch:
         catalog = self.call(self.studio.get, "api/catalog")
         if not self.af.ready_engines(catalog):
             raise self.af.StudioError("AssetFurnace has no 3D engine set up. Open the AssetFurnace studio, "
-                                      "Setup & Status, and install Pixal3D.")
+                                      "Setup & Status, and install Pixal3D (free). Press "
+                                      "'Set up the free model' for the steps.")
 
     def run(self) -> None:
         keep_awake(True)
@@ -564,6 +592,58 @@ Good to know
    while it works.
 """
 
+INSTALL_LINE = "irm https://assetfurnace.com/install.ps1 | iex"
+SETUP_PAGE = "viewer/setup.html"   # the studio's Setup & Status page
+# (title, text, [(link text, url)], button: None / "install" / "setup")
+SETUP_STEPS = [
+    ("What you need",
+     "A Windows 10 or 11 PC with an NVIDIA graphics card and about 10 GB of free disk space.\n"
+     "It's free: no account, no API key, and nothing leaves your PC.", [], None),
+    ("1.  Install AssetFurnace",
+     "The free app that does the 3D work. The button opens a PowerShell window that runs\n"
+     "AssetFurnace's official installer (it downloads no models yet). Press it again later to update.",
+     [("AssetFurnace on GitHub", "https://github.com/Bingeljell/image-to-3dlab"),
+      ("Step-by-step guide", "https://assetfurnace.com/blog/how-to-use-assetfurnace")], "install"),
+    ("2.  Install the free 3D model, Pixal3D",
+     "The button starts the AssetFurnace studio if it's closed and opens its Setup & Status page.\n"
+     "There, click Set up next to Pixal3D (about 8 GB, free, MIT licence). It shows the size and asks first.",
+     [], "setup"),
+    ("3.  If setup asks for a newer graphics driver",
+     "Pixal3D needs an up-to-date NVIDIA driver. Get it from NVIDIA, then try Set up again.",
+     [("NVIDIA drivers", "https://www.nvidia.com/Download/index.aspx")], None),
+    ("Installed AssetFurnace somewhere else?",
+     "Set the ASSETFURNACE_HOME environment variable to that folder, then restart Batch Furnace.", [], None),
+]
+
+
+def run_installer() -> None:
+    """AssetFurnace's official installer, in a PowerShell window the user can watch and answer."""
+    import subprocess
+    subprocess.Popen(["powershell.exe", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                      INSTALL_LINE], creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+
+def open_setup_page(say=lambda text: None) -> None:
+    """Start the studio once if it is closed (in its own window, like typing .\\lab), wait for it,
+    then open Setup & Status in the browser. Call from a thread: a cold start takes a while."""
+    import subprocess
+    import webbrowser
+    af = furnace()
+    studio = af.Studio(start=lambda: None)
+    if not studio_alive(studio):
+        lab = FURNACE / "lab.cmd"
+        if not lab.exists():
+            raise FileNotFoundError(f"lab.cmd not found in {FURNACE}")
+        say("Starting the AssetFurnace studio (a first start can take a few minutes)...")
+        subprocess.Popen(["cmd.exe", "/c", str(lab)], cwd=str(FURNACE), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        end = time.time() + STUDIO_OPEN_SECONDS
+        while not studio_alive(studio):
+            if time.time() > end:
+                raise TimeoutError("the studio did not open in time")
+            time.sleep(3)
+    say("Opening Setup & Status in your browser...")
+    webbrowser.open(f"{studio.base.rstrip('/')}/{SETUP_PAGE}")
+
 # "Quiet dark tool": neutral greys, one ember accent for the main action and the chosen option.
 COLORS = {"bg": "#131117", "card": "#1c1a21", "raised": "#27242d", "hover": "#312d38", "line": "#2e2a35",
           "ink": "#ece8e1", "muted": "#a29bab", "subtle": "#6f6879", "accent": "#ff7a2a",
@@ -791,6 +871,8 @@ def run_window(test_hook=None) -> None:
     label(header, "Pictures in, 3D models out", 11, color=C["muted"]).pack(side="left", padx=(px(16), 0),
                                                                           pady=(px(8), 0))
     Button(header, "How to use", lambda: show_help(), icon=ICONS["help"]).pack(side="right")
+    Button(header, "Set up the free model", lambda: show_setup(), icon="").pack(
+        side="right", padx=(0, px(10)))
 
     body = tk.Frame(root, bg=C["bg"])
     body.pack(fill="both", expand=True, padx=px(32), pady=(0, px(24)))
@@ -1306,6 +1388,147 @@ def run_window(test_hook=None) -> None:
         tk.Label(win, text=HELP_TEXT, justify="left", font=(TEXT, 10), bg=C["card"], fg=C["ink"],
                  padx=px(28), pady=px(24)).pack()
         Button(win, "Got it", win.destroy, look="primary", min_width=120).pack(pady=(0, px(24)))
+
+    setup_win = {}
+
+    def show_setup():
+        """How to get the free 3D model (AssetFurnace + Pixal3D), with a live, read-only check."""
+        import webbrowser
+        old = setup_win.get("win")
+        if old is not None and old.winfo_exists():
+            old.lift()
+            return
+        win = tk.Toplevel(root, bg=C["card"])
+        setup_win["win"] = win
+        win.title("Set up the free 3D model")
+        win.transient(root)
+        win.resizable(False, False)
+        try:
+            win.iconbitmap(str(ICON_FILE))
+        except Exception:
+            pass
+        box = tk.Frame(win, bg=C["card"])
+        box.pack(fill="both", expand=True, padx=px(32), pady=(px(26), px(24)))
+        label(box, "Set up the free 3D model", 16, "display").pack(anchor="w")
+        label(box, "Batch Furnace hands each picture to AssetFurnace, which makes the 3D model on your own PC.",
+              10, color=C["muted"]).pack(anchor="w", pady=(px(4), px(8)))
+
+        def link(parent, text, url):
+            l = tk.Label(parent, text=text + "  ↗", font=(SEMI, 10), fg=C["accent"], bg=C["card"],
+                         cursor="hand2", bd=0)
+            l.bind("<Enter>", lambda e: l.config(fg=C["accent_hover"], font=(SEMI, 10, "underline")))
+            l.bind("<Leave>", lambda e: l.config(fg=C["accent"], font=(SEMI, 10)))
+            l.bind("<ButtonRelease-1>", lambda e: webbrowser.open(url))
+            return l
+
+        note = tk.StringVar(value="")
+
+        def say(text):   # from any thread
+            root.after(0, lambda: note.set(text))
+
+        def install():
+            installed = (FURNACE / "image_to_3dlab").is_dir()
+            if installed and running():
+                messagebox.showinfo("Batch Furnace", "Stop the batch first: Batch Furnace runs on AssetFurnace, "
+                                    "so it can't be updated while it's working.", parent=win)
+                return
+            if installed:
+                ok = messagebox.askyesno(
+                    "Update AssetFurnace",
+                    "This opens a PowerShell window that runs AssetFurnace's official installer "
+                    f"({INSTALL_LINE}).\n\nBatch Furnace runs on AssetFurnace, so it closes now. "
+                    "Close the AssetFurnace studio window too, then open Batch Furnace again when "
+                    "the installer has finished.\n\nUpdate now?", parent=win)
+            else:
+                ok = messagebox.askyesno(
+                    "Install AssetFurnace",
+                    "This opens a PowerShell window that runs AssetFurnace's official installer "
+                    f"({INSTALL_LINE}). Answer its questions in that window.\n\nInstall now?", parent=win)
+            if not ok:
+                return
+            try:
+                run_installer()
+            except Exception as e:
+                messagebox.showerror("Batch Furnace", f"Couldn't open PowerShell: {e}", parent=win)
+                return
+            if installed:
+                on_close()
+
+        def setup_page():
+            setup_btn.set_enabled(False)
+
+            def work():
+                try:
+                    open_setup_page(say)
+                    say("Setup & Status is open in your browser. Click Set up next to Pixal3D.")
+                except Exception as e:
+                    say(f"Couldn't open it: {e}. Start the studio yourself (.\\lab in {FURNACE}).")
+                root.after(0, lambda: setup_btn.winfo_exists() and setup_btn.set_enabled(True))
+                root.after(0, lambda: win.winfo_exists() and check())
+            threading.Thread(target=work, daemon=True).start()
+
+        setup_btn = None
+        for title, text, links, action in SETUP_STEPS:
+            label(box, title, 12, "semi").pack(anchor="w", pady=(px(14), px(4)))
+            label(box, text, 10, color=C["ink"], justify="left").pack(anchor="w")
+            row = tk.Frame(box, bg=C["card"])
+            if action or links:
+                row.pack(anchor="w", pady=(px(8), 0))
+            if action == "install":
+                have = (FURNACE / "image_to_3dlab").is_dir()
+                Button(row, "Update AssetFurnace" if have else "Install AssetFurnace", install,
+                       look="secondary" if have else "primary", height=34, padx=16).pack(side="left", padx=(0, px(20)))
+            elif action == "setup":
+                setup_btn = Button(row, "Open Setup & Status", setup_page, look="primary", height=34, padx=16)
+                setup_btn.pack(side="left", padx=(0, px(20)))
+            for text_, url in links:
+                link(row, text_, url).pack(side="left", padx=(0, px(20)))
+            if action == "setup":   # shown only once there is something to say
+                note_label = tk.Label(box, textvariable=note, font=(TEXT, 9), fg=C["muted"], bg=C["card"],
+                                      justify="left")
+                note.trace_add("write", lambda *a, l=row, n=note_label: n.pack(anchor="w", pady=(px(6), 0),
+                                                                               after=l) if n.winfo_exists() else None)
+
+        # live check
+        tk.Frame(box, bg=C["line"], height=1).pack(fill="x", pady=(px(20), px(14)))
+        head = tk.Frame(box, bg=C["card"])
+        head.pack(fill="x")
+        label(head, "Your setup", 12, "semi").pack(side="left")
+        status = tk.Frame(box, bg=C["card"])
+        status.pack(fill="x", pady=(px(6), 0))
+        marks = {True: ("✓", C["done"]), False: ("✕", C["stop"]), None: ("•", C["muted"])}
+
+        def show(lines):
+            if not win.winfo_exists():
+                return
+            for w in status.winfo_children():
+                w.destroy()
+            for ok, text in lines:
+                row = tk.Frame(status, bg=C["card"])
+                row.pack(anchor="w", pady=px(2))
+                mark, color = marks[ok]
+                tk.Label(row, text=mark, font=(SEMI, 11), fg=color, bg=C["card"], width=2).pack(side="left")
+                label(row, text, 10, color=C["ink"] if ok is not False else C["stop"]).pack(side="left")
+            check_btn.set_enabled(True)
+
+        def check():
+            check_btn.set_enabled(False)
+            for w in status.winfo_children():
+                w.destroy()
+            label(status, "Checking...", 10, color=C["muted"]).pack(anchor="w")
+
+            def work():
+                try:
+                    lines = setup_check()
+                except Exception as e:
+                    lines = [(None, f"Couldn't check ({e.__class__.__name__})")]
+                root.after(0, lambda: show(lines))
+            threading.Thread(target=work, daemon=True).start()
+
+        check_btn = Button(head, "Check again", check, look="ghost", height=28, padx=10)
+        check_btn.pack(side="right")
+        Button(box, "Got it", win.destroy, look="primary", min_width=120).pack(pady=(px(22), 0))
+        check()
 
     def finished_message():
         jobs = list(state["jobs"].values())

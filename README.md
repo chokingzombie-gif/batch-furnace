@@ -15,6 +15,22 @@ Batch Furnace is a separate project and isn't made by the AssetFurnace authors. 
 | A 3D engine set up in AssetFurnace | Open the AssetFurnace studio, go to **Setup & Status**, and install **Pixal3D**. AssetFurnace downloads its own models; Batch Furnace never downloads anything. |
 | A suitable GPU | Whatever AssetFurnace needs for its 3D engine. Each picture takes about 5–15 minutes. |
 
+### Get the free 3D model
+
+Batch Furnace doesn't use an online AI service or an API key. The 3D model runs on your own PC through AssetFurnace, for free: no account, no credits, and nothing is uploaded. On Windows that model is **Pixal3D**, and it needs an **NVIDIA** graphics card.
+
+The app walks you through it:
+
+- **No AssetFurnace yet?** Open `BatchFurnace.exe`. It offers to install AssetFurnace: press **Yes** and a PowerShell window runs AssetFurnace's official installer (`irm https://assetfurnace.com/install.ps1 | iex`). When it finishes, open Batch Furnace again.
+- **Then press "Set up the free model"** (top right). That window has buttons for each step:
+  1. **Install / Update AssetFurnace** runs the same official installer.
+  2. **Open Setup & Status** starts the AssetFurnace studio if it's closed and opens its setup page. Click **Set up** next to Pixal3D (about 8 GB, MIT licence). It shows the size and asks before downloading.
+  3. **NVIDIA drivers**: if Pixal3D asks for a newer driver, get one from [nvidia.com](https://www.nvidia.com/Download/index.aspx).
+
+  At the bottom, **Your setup** shows whether AssetFurnace is found, whether the studio is running and whether Pixal3D is ready. This check only reads; it never downloads anything.
+
+Prefer to do it by hand? Install with the line above (see [AssetFurnace on GitHub](https://github.com/Bingeljell/image-to-3dlab) and its [step-by-step guide](https://assetfurnace.com/blog/how-to-use-assetfurnace)). Then run `.\lab` in the AssetFurnace folder and install Pixal3D from **Setup & Status**.
+
 Batch Furnace runs on **AssetFurnace's own Python environment** (its `.venv`). Python, Tkinter, Pillow and `requests` all come from there, so there is nothing else to `pip install`.
 
 ### Where Batch Furnace looks for AssetFurnace
@@ -31,7 +47,7 @@ Or download the ZIP from GitHub and unzip it anywhere you can write to (for exam
 
 ## Run it
 
-Double-click **`BatchFurnace.exe`** (or `BatchFurnace.bat`). It starts `batch_furnace.py` with AssetFurnace's Python. If AssetFurnace isn't found, it says where it looked.
+Double-click **`BatchFurnace.exe`** (or `BatchFurnace.bat`). It starts `batch_furnace.py` with AssetFurnace's Python. If AssetFurnace isn't found, it says where it looked and offers to install it. If no 3D model is set up yet, press **Set up the free model** (see [Get the free 3D model](#get-the-free-3d-model)).
 
 **First run:** Batch Furnace asks where to keep things. It suggests `Documents\Batch Furnace\Pictures` for pictures and `Documents\Batch Furnace\3D Models` for models; you can pick your own folders instead. Your choice is saved in `settings.json` next to the app (see `settings.example.json` for what it holds). Change the folders any time with the **Change** buttons.
 
@@ -76,7 +92,7 @@ Batch Furnace imports AssetFurnace's own remote-control module (`image_to_3dlab.
 
 ## Privacy
 
-Batch Furnace only talks to the AssetFurnace studio on your own computer; it sends nothing over the internet itself (AssetFurnace has its own settings for that). Your folders, window size and in-progress runs are kept in `settings.json`, and logs go to your models folder. Both stay on your computer and are excluded from Git.
+Batch Furnace only talks to the AssetFurnace studio on your own computer; it sends nothing over the internet itself (AssetFurnace has its own settings for that). The only exceptions are things you start yourself: the **Install / Update AssetFurnace** button downloads AssetFurnace's installer from assetfurnace.com, and the links open in your browser. Your folders, window size and in-progress runs are kept in `settings.json`, and logs go to your models folder. Both stay on your computer and are excluded from Git.
 
 ## Files
 
