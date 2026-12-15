@@ -257,7 +257,7 @@ class Batch:
             pass   # it gave up waiting after its own short timeout; a cold start can take longer
         if not self.wait_alive(STUDIO_OPEN_SECONDS):
             raise self.af.StudioError(f"AssetFurnace did not open within {STUDIO_OPEN_SECONDS // 60} minutes. "
-                                      "Start the AssetFurnace studio yourself, then press START again.")
+                                      "Start the AssetFurnace studio yourself, then press Start again.")
 
     def sleep(self, seconds: float) -> None:
         end = time.time() + seconds
@@ -483,15 +483,6 @@ def make_icon() -> None:
     img.save(ICON_FILE, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 
-def load_app_fonts() -> None:
-    """Load the fonts in ./fonts for this app only (FR_PRIVATE): nothing is installed in Windows."""
-    for ttf in (APP_DIR / "fonts").glob("*.ttf"):
-        try:
-            ctypes.windll.gdi32.AddFontResourceExW(str(ttf), 0x10, 0)
-        except Exception:
-            pass
-
-
 def one_copy_only() -> bool:
     """True if no other Batch Furnace window is open (two would fight over AssetFurnace)."""
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\BatchFurnaceApp")
@@ -555,14 +546,14 @@ HELP_TEXT = """How to use Batch Furnace
 1.  Drag pictures into the big box (or click it to pick them).
      You can also drag in a whole folder of pictures.
 2.  Pick what they are: Object, Character, or Character that moves.
-3.  Press START. You can walk away: each picture takes about 10 minutes.
+3.  Press Start. You can walk away: each picture takes about 10 minutes.
 
 When it's done, press "Open" next to "3D models go to". Every picture gets a 3D model
 with the same name (goblin.png becomes goblin.glb).
 
 Good to know
 •  Your pictures are copied in; the originals are never changed or deleted.
-•  Pictures that already have a model are skipped, so pressing START again
+•  Pictures that already have a model are skipped, so pressing Start again
    just carries on where it stopped.
 •  You can add more pictures while it is working.
 •  If a picture "Didn't work", the reason is in its row. Try a clearer
@@ -573,11 +564,19 @@ Good to know
    while it works.
 """
 
-COLORS = {"bg": "#16141a", "card": "#211e27", "ink": "#ece4d6", "muted": "#b5adbd", "accent": "#ff7a2a",
-          "accent_dark": "#ffa060", "go": "#23a55f", "go_dark": "#2cbd6e", "go_off": "#25463a",
-          "stop": "#ff6b6b", "zone": "#2a2119", "line": "#3a3442", "picked": "#3b2a1f",
-          "working": "#7cb7ff", "button": "#2d2933"}
-TYPEWRITER_FONTS = ("Courier Prime", "Special Elite", "American Typewriter", "Courier New", "Courier")
+# "Quiet dark tool": neutral greys, one ember accent for the main action and the chosen option.
+COLORS = {"bg": "#131117", "card": "#1c1a21", "raised": "#27242d", "hover": "#312d38", "line": "#2e2a35",
+          "ink": "#ece8e1", "muted": "#a29bab", "subtle": "#6f6879", "accent": "#ff7a2a",
+          "accent_hover": "#ff8f4d", "accent_off": "#4a3427", "on_accent": "#1a120c", "picked": "#24212a",
+          "zone": "#18161d", "stop": "#ff7b7b", "done": "#52c48d", "working": "#7cb7ff"}
+# Windows' own UI fonts (nothing bundled). First one found wins.
+TEXT_FONTS = ("Segoe UI Variable Text", "Segoe UI")
+SEMIBOLD_FONTS = ("Segoe UI Variable Text Semibold", "Segoe UI Semibold", "Segoe UI")
+DISPLAY_FONTS = ("Segoe UI Variable Display Semib", "Segoe UI Semibold", "Segoe UI")
+MONO_FONTS = ("Cascadia Mono", "Consolas", "Courier New")
+ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+ICONS = {"folder": "", "play": "", "stop": "", "help": "", "upload": "",
+         "down": "", "up": ""}
 
 
 def run_window(test_hook=None) -> None:
@@ -607,12 +606,21 @@ def run_window(test_hook=None) -> None:
 
     settings = load_settings()
     C = COLORS
-    load_app_fonts()   # before Tk looks at the font list
     root = tk.Tk()
     root.title("Batch Furnace")
     import tkinter.font as tkfont
+    from PIL import Image, ImageDraw, ImageTk
     have = set(tkfont.families(root))
-    FONT = next((f for f in TYPEWRITER_FONTS if f in have), "Courier New")
+
+    def pick(names, fallback="Segoe UI"):
+        return next((f for f in names if f in have), fallback)
+    TEXT, SEMI, DISPLAY = pick(TEXT_FONTS), pick(SEMIBOLD_FONTS), pick(DISPLAY_FONTS)
+    MONO, ICON = pick(MONO_FONTS, "Courier New"), pick(ICON_FONTS, "Segoe UI Symbol")
+    SCALE = max(root.winfo_fpixels("1i") / 96.0, 1.0)   # pictures follow Windows' display scaling
+
+    def px(n):
+        return int(round(n * SCALE))
+
     try:   # dark title bar (Windows 10 2004+ and 11)
         root.update_idletasks()
         on = ctypes.c_int(1)
@@ -628,21 +636,23 @@ def run_window(test_hook=None) -> None:
         except Exception:
             pass
 
-    root.option_add("*Font", (FONT, 12))
+    root.option_add("*Font", (TEXT, 11))
     style = ttk.Style(root)
     style.theme_use("clam")
-    style.configure("Treeview", rowheight=72, font=(FONT, 13, "bold"), background=C["card"],
-                    fieldbackground=C["card"], bordercolor=C["card"], borderwidth=0)
-    style.configure("Treeview.Heading", font=(FONT, 11, "bold"), background=C["card"],
-                    foreground=C["muted"], relief="flat", padding=(6, 8))
-    style.map("Treeview", background=[("selected", C["picked"])], foreground=[("selected", C["ink"])])
-    style.configure("Treeview", foreground=C["ink"])
-    style.configure("Vertical.TScrollbar", background=C["button"], troughcolor=C["card"], bordercolor=C["card"],
-                    arrowcolor=C["muted"], lightcolor=C["button"], darkcolor=C["button"])
-    style.map("Vertical.TScrollbar", background=[("active", C["line"])])
-    root.option_add("*Menu.background", C["card"])
+    style.configure("Treeview", rowheight=px(68), font=(TEXT, 11), background=C["card"],
+                    fieldbackground=C["card"], bordercolor=C["card"], borderwidth=0, foreground=C["ink"])
+    style.configure("Treeview.Heading", font=(SEMI, 9), background=C["card"], foreground=C["subtle"],
+                    relief="flat", borderwidth=0, padding=(px(6), px(4), px(6), px(10)))
+    style.map("Treeview.Heading", background=[("active", C["card"])])
+    style.map("Treeview", background=[("selected", C["raised"])], foreground=[("selected", C["ink"])])
+    style.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {
+        "sticky": "ns", "children": [("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
+    style.configure("Vertical.TScrollbar", background=C["raised"], troughcolor=C["card"], bordercolor=C["card"],
+                    lightcolor=C["raised"], darkcolor=C["raised"], gripcount=0, arrowsize=px(8))
+    style.map("Vertical.TScrollbar", background=[("active", C["hover"])])
+    root.option_add("*Menu.background", C["raised"])
     root.option_add("*Menu.foreground", C["ink"])
-    root.option_add("*Menu.activeBackground", C["picked"])
+    root.option_add("*Menu.activeBackground", C["hover"])
     root.option_add("*Menu.activeForeground", C["ink"])
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])   # no border box
 
@@ -657,163 +667,276 @@ def run_window(test_hook=None) -> None:
     state: dict = {"batch": None, "thread": None, "rows": {}, "thumbs": {}, "jobs": {}}
     events: "queue.Queue[tuple]" = queue.Queue()
     drops: "queue.Queue[tuple]" = queue.Queue()
+    pictures: dict = {}   # drawn shapes, kept alive for Tk
 
-    def label(parent, text, size=12, bold=False, color=None, bg=None, **kw):
-        font = (FONT, size, "bold") if bold or size >= 13 else (FONT, size)
-        return tk.Label(parent, text=text, font=font, fg=color or C["ink"], bg=bg or parent["bg"], **kw)
+    # ---- drawn shapes: smooth (anti-aliased) rounded corners, which plain Tk widgets can't do
+    def shape(kind, w, h, fill, bg, outline=None, line=1.0, radius=8):
+        key = (kind, w, h, fill, bg, outline, line, radius)
+        if key not in pictures:
+            s = 4
+            im = Image.new("RGB", (w * s, h * s), bg)
+            d = ImageDraw.Draw(im)
+            width = max(int(line * SCALE * s), 1) if outline else 0
+            box = (0, 0, w * s - 1, h * s - 1)
+            if kind == "circle":
+                d.ellipse(box, fill=fill, outline=outline, width=width)
+            else:
+                d.rounded_rectangle(box, radius=px(radius) * s, fill=fill, outline=outline, width=width)
+            pictures[key] = ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
+        return pictures[key]
 
-    def flat_button(parent, text, command, bg, fg="white", hover=None, size=12, padx=16, pady=8, bold=True):
-        b = tk.Button(parent, text=text, command=command, bg=bg, fg=fg, activebackground=hover or bg,
-                      activeforeground=fg, relief="flat", bd=0, cursor="hand2", padx=padx, pady=pady,
-                      font=(FONT, size, "bold") if bold or size >= 13 else (FONT, size))
-        b.config(disabledforeground=C["muted"])
-        b.bind("<Enter>", lambda e: b.config(bg=hover or bg) if str(b["state"]) != "disabled" else None)
-        b.bind("<Leave>", lambda e: b.config(bg=bg) if str(b["state"]) != "disabled" else None)
-        return b
+    def toggle_mark(kind, on, bg):
+        """Radio dot or check box, drawn so they are big and crisp."""
+        key = ("mark", kind, on, bg)
+        if key not in pictures:
+            size, s = px(20), 4
+            im = Image.new("RGB", (size * s, size * s), bg)
+            d = ImageDraw.Draw(im)
+            box = (s, s, size * s - s - 1, size * s - s - 1)
+            ring = C["accent"] if on else C["subtle"]
+            if kind == "radio":
+                d.ellipse(box, outline=ring, width=int(2 * SCALE * s))
+                if on:
+                    m = size * s * 0.30
+                    d.ellipse((m, m, size * s - m - 1, size * s - m - 1), fill=C["accent"])
+            else:
+                if on:
+                    d.rounded_rectangle(box, radius=px(5) * s, fill=C["accent"])
+                    pts = [(0.28, 0.52), (0.44, 0.68), (0.74, 0.36)]
+                    d.line([(x * size * s, y * size * s) for x, y in pts], fill=C["on_accent"],
+                           width=int(2.4 * SCALE * s), joint="curve")
+                else:
+                    d.rounded_rectangle(box, radius=px(5) * s, outline=ring, width=int(2 * SCALE * s))
+            pictures[key] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+        return pictures[key]
+
+    def label(parent, text, size=11, weight="text", color=None, bg=None, **kw):
+        family = {"text": TEXT, "semi": SEMI, "display": DISPLAY, "mono": MONO}[weight]
+        return tk.Label(parent, text=text, font=(family, size), fg=color or C["ink"], bg=bg or parent["bg"], **kw)
+
+    class Button(tk.Label):
+        """One button system: primary (ember), secondary (grey), danger (grey, red text), ghost (no fill).
+        Same height per size, rounded corners, hover and disabled looks."""
+        LOOKS = {   # fill, hover, text, disabled fill, disabled text
+            "primary": ("accent", "accent_hover", "on_accent", "accent_off", "subtle"),
+            "secondary": ("raised", "hover", "ink", "raised", "subtle"),
+            "danger": ("raised", "hover", "stop", "raised", "subtle"),
+            "ghost": (None, "raised", "muted", None, "subtle"),
+        }
+
+        def __init__(self, parent, text, command, look="secondary", size=10, height=36, padx=16, icon=None,
+                     min_width=0):
+            self.parent_bg = parent["bg"]
+            self.look, self.command, self.enabled, self.hovered = look, command, True, False
+            self.h, self.padx, self.min_width, self.icon = px(height), px(padx), px(min_width), icon
+            self.font = (SEMI if look == "primary" or size >= 12 else TEXT, size)
+            super().__init__(parent, bd=0, highlightthickness=0, padx=0, pady=0, compound="center", cursor="hand2",
+                             font=self.font, bg=self.parent_bg)
+            self.set_text(text)
+            self.bind("<Enter>", lambda e: self._hover(True))
+            self.bind("<Leave>", lambda e: self._hover(False))
+            self.bind("<ButtonRelease-1>", self._click)
+
+        def set_text(self, text):
+            self.text = f"{self.icon}   {text}" if self.icon else text
+            measure = tkfont.Font(root=root, font=self.font).measure(self.text)
+            if self.icon:   # the icon glyph is measured in the text font; give it its real room
+                measure += px(4)
+            self.w = max(measure + 2 * self.padx, self.min_width)
+            self.paint()
+
+        def paint(self):
+            fill, hover, ink, off_fill, off_ink = self.LOOKS[self.look]
+            if not self.enabled:
+                fill, ink = off_fill, off_ink
+            elif self.hovered:
+                fill = hover
+            color = C[fill] if fill else self.parent_bg
+            img = shape("round", self.w, self.h, color, self.parent_bg, radius=7)
+            self.config(image=img, text=self.text, fg=C[ink], width=self.w, height=self.h,
+                        cursor="hand2" if self.enabled else "arrow")
+
+        def _hover(self, on):
+            self.hovered = on
+            self.paint()
+
+        def _click(self, event):
+            if self.enabled and 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height():
+                self.command()
+
+        def set_enabled(self, on):
+            self.enabled = on
+            self.paint()
 
     def card(parent, title=None, number=None, **pack):
-        """A white panel with a numbered heading, spaced away from its neighbours."""
+        """A panel one shade lighter than the window, with a hairline edge and a numbered heading."""
         outer = tk.Frame(parent, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
         outer.pack(fill="x", **pack)
         inner = tk.Frame(outer, bg=C["card"])
-        inner.pack(fill="both", expand=True, padx=22, pady=18)
+        inner.pack(fill="both", expand=True, padx=px(24), pady=px(20))
         if title:
             head = tk.Frame(inner, bg=C["card"])
-            head.pack(fill="x", pady=(0, 12))
+            head.pack(fill="x", pady=(0, px(16)))
             if number:
-                tk.Label(head, text=number, font=(FONT, 13, "bold"), fg="white", bg=C["accent"],
-                         width=2).pack(side="left", padx=(0, 12))
-            label(head, title, 16, True).pack(side="left")
+                tk.Label(head, image=shape("circle", px(24), px(24), C["accent"], C["card"]), text=number,
+                         compound="center", font=(SEMI, 10), fg=C["on_accent"], bg=C["card"], bd=0).pack(
+                    side="left", padx=(0, px(12)))
+            label(head, title, 14, "semi").pack(side="left")
         return outer, inner
 
     # ---- header
     header = tk.Frame(root, bg=C["bg"])
-    header.pack(fill="x", padx=32, pady=(22, 16))
-    label(header, "Batch Furnace", 24, True).pack(side="left")
-    label(header, "    pictures in, 3D models out", 14, color=C["muted"]).pack(side="left", pady=(10, 0))
-    flat_button(header, "?   How to use", lambda: show_help(), C["button"], fg=C["ink"], hover=C["line"],
-                size=12, bold=False).pack(side="right")
+    header.pack(fill="x", padx=px(32), pady=(px(24), px(16)))
+    label(header, "Batch Furnace", 20, "display").pack(side="left")
+    label(header, "Pictures in, 3D models out", 11, color=C["muted"]).pack(side="left", padx=(px(16), 0),
+                                                                          pady=(px(8), 0))
+    Button(header, "How to use", lambda: show_help(), icon=ICONS["help"]).pack(side="right")
 
     body = tk.Frame(root, bg=C["bg"])
-    body.pack(fill="both", expand=True, padx=32, pady=(0, 24))
-    left = tk.Frame(body, bg=C["bg"], width=530)
+    body.pack(fill="both", expand=True, padx=px(32), pady=(0, px(24)))
+    left = tk.Frame(body, bg=C["bg"], width=px(520))
     left.pack(side="left", fill="y")
     left.pack_propagate(False)
     right = tk.Frame(body, bg=C["bg"])
-    right.pack(side="left", fill="both", expand=True, padx=(24, 0))
+    right.pack(side="left", fill="both", expand=True, padx=(px(16), 0))
 
     # ---- step 1: add pictures
-    _, step1 = card(left, "Add pictures", "1", pady=(0, 16))
-    zone = tk.Canvas(step1, height=170, bg=C["zone"], highlightthickness=0, cursor="hand2")
+    _, step1 = card(left, "Add pictures", "1", pady=(0, px(16)))
+    zone = tk.Canvas(step1, height=px(160), bg=C["card"], highlightthickness=0, cursor="hand2")
     zone.pack(fill="x")
+    zone_hot = {"on": False}
 
     def draw_zone(event=None):
         zone.delete("all")
         w, h = zone.winfo_width(), zone.winfo_height()
-        zone.create_rectangle(4, 4, w - 4, h - 4, outline=C["accent"], width=2, dash=(8, 6))
-        zone.create_text(w / 2, h / 2 - 18, text="Drag pictures here", font=(FONT, 18, "bold"),
-                         fill=C["ink"])
-        zone.create_text(w / 2, h / 2 + 18, text="or click to choose them", font=(FONT, 12),
-                         fill=C["muted"])
-        zone.create_text(w / 2, h / 2 + 44, text="PNG, JPG or WEBP  ·  a whole folder works too",
-                         font=(FONT, 10), fill=C["muted"])
+        if w < 10 or h < 10:
+            return
+        hot = zone_hot["on"]
+        zone.create_image(0, 0, anchor="nw", image=shape(
+            "round", w, h, C["picked"] if hot else C["zone"], C["card"],
+            outline=C["accent"] if hot else C["line"], line=1.5, radius=10))
+        zone.create_text(w / 2, h / 2 - px(34), text=ICONS["upload"], font=(ICON, 20),
+                         fill=C["accent"] if hot else C["muted"])
+        zone.create_text(w / 2, h / 2 + px(4), text="Drag pictures here", font=(SEMI, 13), fill=C["ink"])
+        zone.create_text(w / 2, h / 2 + px(28), text="or click to choose them", font=(TEXT, 10), fill=C["muted"])
+        zone.create_text(w / 2, h / 2 + px(50), text="PNG, JPG or WEBP  ·  a whole folder works too",
+                         font=(TEXT, 9), fill=C["subtle"])
+
+    def zone_hover(on):
+        zone_hot["on"] = on
+        draw_zone()
     zone.bind("<Configure>", draw_zone)
+    zone.bind("<Enter>", lambda e: zone_hover(True))
+    zone.bind("<Leave>", lambda e: zone_hover(False))
 
     # ---- step 2: what are they
-    _, step2 = card(left, "What are they?", "2", pady=(0, 16))
+    _, step2 = card(left, "What are they?", "2", pady=(0, px(16)))
     kind_buttons = {}
 
     def paint_kinds():
-        for k, parts in kind_buttons.items():
+        for k, (box, edge, parts, dot) in kind_buttons.items():
             on = kind_var.get() == k
+            bg = C["picked"] if on else C["card"]
             for w in parts:
-                w.config(bg=C["picked"] if on else C["card"])
-            box, words, title, hint, dot = parts
-            dot.config(text="●" if on else "○", fg=C["accent"] if on else C["muted"])
-            box.config(highlightbackground=C["accent"] if on else C["line"])
+                w.config(bg=bg)
+            edge.config(bg=C["accent"] if on else bg)
+            dot.config(image=toggle_mark("radio", on, bg))
+            box.config(highlightbackground=C["accent_off"] if on else C["line"])
 
     for k, (text, _, _) in KINDS.items():
-        box = tk.Frame(step2, bg=C["card"], highlightthickness=2, highlightbackground=C["line"],
-                       cursor="hand2", padx=14, pady=8)
-        box.pack(fill="x", pady=(0, 8))
-        dot = label(box, "○", 16, bg=C["card"])
-        dot.pack(side="left", padx=(0, 12))
-        words = tk.Frame(box, bg=C["card"])
+        box = tk.Frame(step2, bg=C["card"], highlightthickness=1, highlightbackground=C["line"], cursor="hand2")
+        box.pack(fill="x", pady=(0, px(8)))
+        edge = tk.Frame(box, bg=C["card"], width=px(3))
+        edge.pack(side="left", fill="y")
+        inside = tk.Frame(box, bg=C["card"], padx=px(14), pady=px(10))
+        inside.pack(side="left", fill="both", expand=True)
+        dot = tk.Label(inside, bg=C["card"], bd=0)
+        dot.pack(side="left", padx=(0, px(14)), anchor="n", pady=(px(2), 0))
+        words = tk.Frame(inside, bg=C["card"])
         words.pack(side="left", fill="x", expand=True)
-        title = label(words, text, 13, True, bg=C["card"], anchor="w")
+        title = label(words, text, 11, "semi", bg=C["card"], anchor="w")
         title.pack(fill="x")
-        hint = label(words, KIND_HINTS[k], 12, color=C["muted"], bg=C["card"], anchor="w", justify="left",
-                     wraplength=380)
-        hint.pack(fill="x")
-        kind_buttons[k] = (box, words, title, hint, dot)
-        for w in kind_buttons[k]:
+        hint = label(words, KIND_HINTS[k], 10, color=C["muted"], bg=C["card"], anchor="w", justify="left",
+                     wraplength=px(390))
+        hint.pack(fill="x", pady=(px(2), 0))
+        kind_buttons[k] = (box, edge, (box, inside, words, title, hint, dot), dot)
+        for w in (box, edge, inside, words, title, hint, dot):
             w.bind("<Button-1>", lambda e, k=k: (kind_var.set(k), paint_kinds()))
     paint_kinds()
+
+    # Quality: one joined, segmented control
     quality = tk.Frame(step2, bg=C["card"])
-    quality.pack(fill="x", pady=(6, 0))
-    label(quality, "Quality", 12, color=C["muted"]).pack(side="left", padx=(0, 12))
+    quality.pack(fill="x", pady=(px(8), 0))
+    label(quality, "Quality", 10, color=C["muted"]).pack(side="left", padx=(0, px(14)))
+    segments = tk.Frame(quality, bg=C["line"], padx=1, pady=1)
+    segments.pack(side="left")
     quality_buttons = {}
 
     def paint_quality():
         for k, b in quality_buttons.items():
             on = detail_var.get() == k
-            b.config(bg=C["accent"] if on else C["button"], fg="#16141a" if on else C["ink"],
-                     activebackground=C["accent_dark"] if on else C["line"], activeforeground=C["ink"])
+            b.config(bg=C["accent"] if on else C["raised"], fg=C["on_accent"] if on else C["ink"],
+                     font=(SEMI if on else TEXT, 10))
 
-    for k, text in DETAILS.items():
-        b = tk.Button(quality, text=text, relief="flat", bd=0, cursor="hand2", padx=14, pady=6,
-                      font=(FONT, 11), command=lambda k=k: (detail_var.set(k), paint_quality()))
-        b.pack(side="left", padx=(0, 6))
+    for i, (k, text) in enumerate(DETAILS.items()):
+        b = tk.Label(segments, text=text, cursor="hand2", padx=px(14), pady=px(6), font=(TEXT, 10))
+        b.pack(side="left", padx=(0 if i == 0 else 1, 0))
+        b.bind("<Button-1>", lambda e, k=k: (detail_var.set(k), paint_quality()))
+        b.bind("<Enter>", lambda e, k=k, b=b: b.config(bg=C["hover"]) if detail_var.get() != k else None)
+        b.bind("<Leave>", lambda e: paint_quality())
         quality_buttons[k] = b
     paint_quality()
+
     # ---- right column. Step 3: both folders in one box (drop a folder on a row to choose it)
-    _, step3 = card(right, "Folders", "3", pady=(0, 16))
+    _, step3 = card(right, "Folders", "3", pady=(0, px(16)))
 
     def folder_row(caption, var, title, pady):
         row = tk.Frame(step3, bg=C["card"])
         row.pack(fill="x", pady=pady)
-        tk.Label(row, text="📁", font=("Segoe UI Emoji", 22), fg=C["accent"], bg=C["card"]).pack(
-            side="left", padx=(0, 14))
+        tk.Label(row, text=ICONS["folder"], font=(ICON, 18), fg=C["muted"], bg=C["card"]).pack(
+            side="left", padx=(0, px(16)))
         words = tk.Frame(row, bg=C["card"])
         words.pack(side="left", fill="x", expand=True)
-        label(words, caption, 13, anchor="w").pack(fill="x")
-        path = label(words, "", 12, color=C["muted"], anchor="w", justify="left", wraplength=560)
-        path.pack(fill="x")
-        flat_button(row, "Open", lambda: open_folder(var.get()), C["button"], fg=C["ink"], hover=C["line"],
-                    size=11, bold=False, padx=14, pady=4).pack(side="right")
-        change = flat_button(row, "Change", lambda: choose_folder(var, title), C["card"], fg=C["accent_dark"],
-                             hover=C["line"], size=11, padx=10, pady=4)
-        change.pack(side="right", padx=8)
+        label(words, caption, 10, color=C["muted"], anchor="w").pack(fill="x")
+        path = label(words, "", 10, "mono", anchor="w", justify="left", wraplength=px(600))
+        path.pack(fill="x", pady=(px(2), 0))
+        Button(row, "Open", lambda: open_folder(var.get()), height=32, padx=14, min_width=84).pack(side="right")
+        change = Button(row, "Change", lambda: choose_folder(var, title), height=32, padx=14, min_width=84)
+        change.pack(side="right", padx=(0, px(8)))
         return row, path, change
 
     pics_row, pics_label, pics_change = folder_row("Pictures come from", pictures_dir,
-                                                   "Where are the pictures?", (0, 12))
+                                                   "Where are the pictures?", (0, px(14)))
     tk.Frame(step3, bg=C["line"], height=1).pack(fill="x")
     models_row, glbs_label, glbs_change = folder_row("3D models go to", glbs_dir,
-                                                     "Where should the 3D models go?", (12, 0))
+                                                     "Where should the 3D models go?", (px(14), 0))
 
     # ---- step 4: go
-    _, go = card(right, "Start", "4", pady=(0, 16))
+    _, go = card(right, "Start", "4", pady=(0, px(16)))
     buttons = tk.Frame(go, bg=C["card"])
     buttons.pack(fill="x")
-    start_btn = flat_button(buttons, "▶    START", lambda: start(), C["go"], hover=C["go_dark"], size=18,
-                            padx=46, pady=12)
+    start_btn = Button(buttons, "Start", lambda: start(), look="primary", size=12, height=44, padx=28,
+                       icon=ICONS["play"], min_width=170)
     start_btn.pack(side="left")
-    stop_btn = flat_button(buttons, "■   Stop", lambda: stop(), C["button"], fg=C["stop"], hover=C["line"], size=13,
-                           padx=22, pady=12)
-    stop_btn.pack(side="left", padx=14)
-    watch_btn = tk.Label(buttons, font=(FONT, 12), bg=C["card"], fg=C["ink"], cursor="hand2",
-                         justify="left")
-    watch_btn.pack(side="right")
+    stop_btn = Button(buttons, "Stop", lambda: stop(), look="danger", size=11, height=44, padx=22,
+                      icon=ICONS["stop"])
+    stop_btn.pack(side="left", padx=px(8))
+    watch = tk.Frame(buttons, bg=C["card"], cursor="hand2")
+    watch.pack(side="right")
+    watch_box = tk.Label(watch, bg=C["card"], bd=0)
+    watch_box.pack(side="left", padx=(0, px(10)))
+    watch_text = label(watch, "When done, keep waiting for more pictures", 10, color=C["ink"], bg=C["card"])
+    watch_text.pack(side="left")
 
     def paint_watch():
-        watch_btn.config(text=("☑" if watch_var.get() else "☐") + "  When done, keep waiting\n     for more pictures")
-    watch_btn.bind("<Button-1>", lambda e: (watch_var.set(not watch_var.get()), paint_watch()))
+        watch_box.config(image=toggle_mark("check", watch_var.get(), C["card"]))
+    for w in (watch, watch_box, watch_text):
+        w.bind("<Button-1>", lambda e: (watch_var.set(not watch_var.get()), paint_watch()))
     paint_watch()
-    status_label = label(go, "", 15, True, anchor="w", justify="left", wraplength=760)
+    status_label = label(go, "", 12, "semi", anchor="w", justify="left", wraplength=px(820))
     status_label.config(textvariable=status_var)
-    status_label.pack(fill="x", pady=(16, 4))
-    counts_label = label(go, "", 13, color=C["muted"], anchor="w")
+    status_label.pack(fill="x", pady=(px(18), px(4)))
+    counts_label = label(go, "", 10, color=C["muted"], anchor="w")
     counts_label.config(textvariable=counts_var)
     counts_label.pack(fill="x")
 
@@ -822,23 +945,23 @@ def run_window(test_hook=None) -> None:
     list_frame = tk.Frame(list_inner, bg=C["card"])
     list_frame.pack(fill="both", expand=True)
     table = ttk.Treeview(list_frame, columns=("status", "step", "time"), selectmode="browse")
-    table.heading("#0", text="PICTURE", anchor="w")
-    table.heading("status", text="STATUS", anchor="w")
-    table.heading("step", text="WHAT'S HAPPENING", anchor="w")
-    table.heading("time", text="TIME", anchor="e")
-    table.column("#0", width=300, anchor="w")
-    table.column("status", width=190, anchor="w", stretch=False)
-    table.column("step", width=340, anchor="w")
-    table.column("time", width=90, anchor="e", stretch=False)
-    for tag, color in (("done", C["go"]), ("failed", C["stop"]), ("working", C["working"]),
-                       ("skipped", C["muted"]), ("removed", C["muted"]), ("waiting", C["ink"])):
+    table.heading("#0", text="Picture", anchor="w")
+    table.heading("status", text="Status", anchor="w")
+    table.heading("step", text="What's happening", anchor="w")
+    table.heading("time", text="Time", anchor="e")
+    table.column("#0", width=px(360), minwidth=px(240), anchor="w")
+    table.column("status", width=px(150), anchor="w", stretch=False)
+    table.column("step", width=px(300), anchor="w")
+    table.column("time", width=px(80), anchor="e", stretch=False)
+    for tag, color in (("done", C["done"]), ("failed", C["stop"]), ("working", C["working"]),
+                       ("skipped", C["muted"]), ("removed", C["subtle"]), ("waiting", C["ink"])):
         table.tag_configure(tag, foreground=color)
     scroll = ttk.Scrollbar(list_frame, orient="vertical", command=table.yview)
     table.configure(yscrollcommand=scroll.set)
     table.pack(side="left", fill="both", expand=True)
-    scroll.pack(side="right", fill="y")
+    scroll.pack(side="right", fill="y", padx=(px(8), 0))
 
-    menu = tk.Menu(root, tearoff=0, font=(FONT, 11))
+    menu = tk.Menu(root, tearoff=0, font=(TEXT, 10), bd=0)
     menu.add_command(label="Skip this picture", command=lambda: skip_selected())
     menu.add_command(label="Show the pictures folder", command=lambda: open_folder(pictures_dir.get()))
 
@@ -863,20 +986,46 @@ def run_window(test_hook=None) -> None:
     details_open = tk.BooleanVar(value=False)
     holder = tk.Frame(list_inner, bg=C["card"])
     holder.pack(side="bottom", fill="x", before=list_frame)
-    details_btn = flat_button(holder, "Show details ▾", lambda: toggle_details(), C["card"], fg=C["muted"],
-                              hover=C["line"], size=10, padx=4, pady=2, bold=False)
-    details_btn.pack(anchor="w", pady=(10, 0))
-    log = tk.Text(holder, height=8, wrap="word", state="disabled", font=(FONT, 10), bg=C["bg"], fg=C["muted"],
-                  relief="flat", highlightthickness=0, padx=10, pady=8)
+    tk.Frame(holder, bg=C["line"], height=1).pack(fill="x", pady=(px(12), px(8)))
+    details_btn = Button(holder, "Show details", lambda: toggle_details(), look="ghost", height=28, padx=10,
+                         icon=ICONS["down"])
+    details_btn.pack(anchor="w")
+    log = tk.Text(holder, height=8, wrap="word", state="disabled", font=(MONO, 9), bg=C["bg"], fg=C["muted"],
+                  relief="flat", highlightthickness=0, padx=px(12), pady=px(10))
 
     def toggle_details():
         if details_open.get():
             log.pack_forget()
-            details_btn.config(text="Show details ▾")
+            details_btn.icon = ICONS["down"]
+            details_btn.set_text("Show details")
         else:
-            log.pack(fill="x", pady=(6, 0))
-            details_btn.config(text="Hide details ▴")
+            log.pack(fill="x", pady=(px(8), 0))
+            details_btn.icon = ICONS["up"]
+            details_btn.set_text("Hide details")
         details_open.set(not details_open.get())
+
+    def keep_clear_of_taskbar():
+        """A saved window size can reach under the taskbar (or past a smaller screen): pull it back in."""
+        try:
+            from ctypes import wintypes
+
+            class MONITORINFO(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                            ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+            user32 = ctypes.windll.user32
+            root.update_idletasks()
+            hwnd = int(root.wm_frame(), 16)
+            outer = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(outer))
+            info = MONITORINFO()
+            info.cbSize = ctypes.sizeof(MONITORINFO)
+            user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info))
+            over = outer.bottom - info.rcWork.bottom
+            if over > 0 and root.state() == "normal":
+                root.geometry(f"{root.winfo_width()}x{max(root.winfo_height() - over, 600)}")
+        except Exception:
+            pass
+    keep_clear_of_taskbar()
 
     # ---- behaviour
     def running() -> bool:
@@ -918,13 +1067,16 @@ def run_window(test_hook=None) -> None:
         state["thumbs"][path] = img
         return img
 
+    def fit_name(name: str, room: int = 34) -> str:
+        return name if len(name) <= room else name[:room - 13] + "…" + name[-12:]
+
     def show_job(job: Job):
         state["jobs"][job.picture] = job
         mins = f"{job.seconds / 60:.0f} min" if job.seconds >= 60 else (f"{job.seconds:.0f} s" if job.seconds else "")
-        values = ("  " + STATUS_WORDS.get(job.status, job.status), job.step, mins)
+        values = (STATUS_WORDS.get(job.status, job.status), job.step, mins)
         row = state["rows"].get(job.picture)
         if row is None or not table.exists(row):
-            state["rows"][job.picture] = table.insert("", "end", text="  " + job.picture.name,
+            state["rows"][job.picture] = table.insert("", "end", text="   " + fit_name(job.picture.name),
                                                        image=thumb(job.picture), values=values, tags=(job.status,))
         else:
             table.item(row, values=values, tags=(job.status,))
@@ -978,21 +1130,21 @@ def run_window(test_hook=None) -> None:
         elif not jobs:
             status_var.set("Add some pictures to get started.")
         elif waiting:
-            status_var.set(f"Ready. Press START to make {waiting} 3D model{'s' if waiting != 1 else ''}.")
+            status_var.set(f"Ready. Press Start to make {waiting} 3D model{'s' if waiting != 1 else ''}.")
         else:
             status_var.set("Nothing waiting. Add more pictures, or open the models folder.")
 
     def set_running(on: bool):
         if on:
-            start_btn.config(state="disabled", bg=C["go_off"], cursor="arrow")
-            stop_btn.config(state="normal", cursor="hand2")
+            start_btn.set_enabled(False)
+            stop_btn.set_enabled(True)
             for b in (pics_change, glbs_change):
-                b.config(state="disabled")
+                b.set_enabled(False)
         else:
-            start_btn.config(state="normal", bg=C["go"], cursor="hand2")
-            stop_btn.config(state="disabled", cursor="arrow")
+            start_btn.set_enabled(True)
+            stop_btn.set_enabled(False)
             for b in (pics_change, glbs_change):
-                b.config(state="normal")
+                b.set_enabled(True)
 
     def choose_folder(var, title):
         if running():
@@ -1140,7 +1292,7 @@ def run_window(test_hook=None) -> None:
         else:
             b.stop_now.set()
             status_var.set("Stopping...")
-        stop_btn.config(state="disabled")
+        stop_btn.set_enabled(False)
 
     def open_folder(path: str):
         p = Path(path)
@@ -1151,9 +1303,9 @@ def run_window(test_hook=None) -> None:
         win = tk.Toplevel(root, bg=C["card"])
         win.title("How to use Batch Furnace")
         win.transient(root)
-        tk.Label(win, text=HELP_TEXT, justify="left", font=(FONT, 11), bg=C["card"], fg=C["ink"],
-                 padx=24, pady=18).pack()
-        flat_button(win, "Got it", win.destroy, C["accent"], hover=C["accent_dark"]).pack(pady=(0, 18))
+        tk.Label(win, text=HELP_TEXT, justify="left", font=(TEXT, 10), bg=C["card"], fg=C["ink"],
+                 padx=px(28), pady=px(24)).pack()
+        Button(win, "Got it", win.destroy, look="primary", min_width=120).pack(pady=(0, px(24)))
 
     def finished_message():
         jobs = list(state["jobs"].values())
@@ -1212,7 +1364,7 @@ def run_window(test_hook=None) -> None:
             if not messagebox.askyesno(
                     "Batch Furnace",
                     "It's still working. Close anyway?\n\nThe picture being made keeps going in AssetFurnace. "
-                    "Open Batch Furnace and press START later to carry on."):
+                    "Open Batch Furnace and press Start later to carry on."):
                 return
         remember()
         root.destroy()

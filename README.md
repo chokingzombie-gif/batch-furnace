@@ -2,7 +2,7 @@
 
 Batch Furnace is a small Windows desktop app that turns a folder of pictures into 3D models (GLB files) using [AssetFurnace](https://github.com/Bingeljell/image-to-3dlab), unattended.
 
-Drag pictures in, choose what they are, press **START** and walk away. Each picture goes to AssetFurnace one at a time, and the finished model is saved with the same name (`goblin.png` becomes `goblin.glb`). It can resume a stopped batch, keeps going if AssetFurnace restarts, tells you why a picture failed, and can keep watching the folder for new pictures.
+Drag pictures in, choose what they are, press **Start** and walk away. Each picture goes to AssetFurnace one at a time, and the finished model is saved with the same name (`goblin.png` becomes `goblin.glb`). It can resume a stopped batch, keeps going if AssetFurnace restarts, tells you why a picture failed, and can keep watching the folder for new pictures.
 
 Batch Furnace is a separate project and isn't made by the AssetFurnace authors. It doesn't include AssetFurnace or any AI models: those are installed separately.
 
@@ -39,13 +39,13 @@ Then:
 
 1. Drag pictures or a whole folder into the window, or click the box to choose them.
 2. Choose **Object**, **Character** or **Character that moves**, and a quality.
-3. Press **START**. AssetFurnace opens by itself if it's closed, and the computer stays awake while it works.
+3. Press **Start**. AssetFurnace opens by itself if it's closed, and the computer stays awake while it works.
 4. When it's done, press **Open** next to "3D models go to".
 
 Good to know:
 
 - Pictures are copied into the pictures folder; your originals are never changed or deleted.
-- Pictures that already have a model are skipped, so pressing START again carries on where it stopped.
+- Pictures that already have a model are skipped, so pressing Start again carries on where it stopped.
 - You can add pictures while a batch is running. Right-click a waiting picture to skip it; double-click any picture for details.
 - **Stop** asks whether to finish the current picture first or stop right away.
 - A `batch_report.txt` and `batch_furnace_log.txt` are written to the models folder.
@@ -85,8 +85,9 @@ Batch Furnace only talks to the AssetFurnace studio on your own computer; it sen
 - `BatchFurnace.bat` — alternative launcher
 - `batch_furnace.ico` — app icon
 - `settings.example.json` — what `settings.json` holds (yours is created on first run)
-- `fonts/` — Courier Prime, under the SIL Open Font License 1.1 (`fonts/OFL.txt`)
+
+The app uses Windows' own fonts (Segoe UI and Cascadia Mono or Consolas), so nothing extra is bundled.
 
 ## License
 
-Batch Furnace is released under the [MIT License](LICENSE). The bundled Courier Prime fonts are under the SIL Open Font License 1.1 (`fonts/OFL.txt`). AssetFurnace is a separate project under its own license (Apache-2.0).
+Batch Furnace is released under the [MIT License](LICENSE). AssetFurnace is a separate project under its own license (Apache-2.0).
