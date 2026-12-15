@@ -1,0 +1,11 @@
+# User-specific folders, preferences and run history
+settings.json
+*.log
+batch_report.txt
+# Personal Windows shortcuts
+*.lnk
+# Python and editor artifacts
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
