@@ -33,8 +33,9 @@ DEFAULT_MINUTES = 10          # first guess per picture, before any has finished
 MAX_MINUTES_PER_PICTURE = 90  # a run with no end in sight is cancelled and marked failed
 WATCH_EVERY_SECONDS = 30
 STUDIO_RETRIES = 5            # how many times to wait for a studio that stopped answering
+STUDIO_OPEN_SECONDS = 300     # how long a cold AssetFurnace studio gets to open
 
-_base = Path("R:/Furnace Batch") if Path("R:/").exists() else Path.home() / "Documents" / "Furnace Batch"
+_base = Path.home() / "Documents" / "Furnace Batch"   # first-run suggestion; each user can change it
 DEFAULT_PICTURES = _base / "Pictures"
 DEFAULT_GLBS = _base / "3D Models"
 
@@ -65,6 +66,14 @@ def furnace():
         sys.path.insert(0, str(FURNACE))
     from image_to_3dlab import mcp_server
     return mcp_server
+
+
+def studio_alive(studio) -> bool:
+    """True if the AssetFurnace studio answers. Never starts it (unlike the studio's own calls)."""
+    try:
+        return studio.http.get(f"{studio.base}/api/catalog", timeout=5).status_code == 200
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------------------------- settings
@@ -181,7 +190,9 @@ class Batch:
         self.stop_now = threading.Event()
         self.durations: list[float] = []
         self.started = datetime.now()
-        self.studio = self.af.Studio()
+        # A client that never starts the studio itself: Furnace Batch decides when to start it,
+        # so a slow-opening studio never gets a second copy started beside it.
+        self.studio = self.af.Studio(start=lambda: None)
         self.log_file = self.o.glbs / "furnace_batch_log.txt"
         self.current: Job | None = None
 
@@ -223,17 +234,30 @@ class Batch:
                 self.say(f"AssetFurnace isn't answering; waiting for it ({e.__class__.__name__}).")
                 if not self.wait_alive(120):
                     self.say("AssetFurnace seems to be closed; starting it again.")
-                    self.studio = self.af.Studio()   # starts it on the next call
+                    self.open_studio()
 
     def wait_alive(self, seconds: float) -> bool:
         """Wait for the studio to answer, without starting another copy of it (a second copy
         would tidy up the first one's running work as if it were abandoned)."""
         end = time.time() + seconds
         while time.time() < end:
-            if self.studio._alive():
+            if studio_alive(self.studio):
                 return True
             self.sleep(5)
         return False
+
+    def open_studio(self) -> None:
+        """Start the studio once if it is closed, then wait (up to STUDIO_OPEN_SECONDS) until it answers."""
+        if studio_alive(self.studio):
+            return
+        try:
+            # Studio()'s public start-on-first-call: our ping just failed, so it starts exactly one copy.
+            self.af.Studio().get("api/catalog")
+        except self.af.StudioError:
+            pass   # it gave up waiting after its own short timeout; a cold start can take longer
+        if not self.wait_alive(STUDIO_OPEN_SECONDS):
+            raise self.af.StudioError(f"AssetFurnace did not open within {STUDIO_OPEN_SECONDS // 60} minutes. "
+                                      "Start the AssetFurnace studio yourself, then press START again.")
 
     def sleep(self, seconds: float) -> None:
         end = time.time() + seconds
@@ -266,17 +290,10 @@ class Batch:
             self.update(job)
 
     def preflight(self) -> None:
-        for attempt in range(6):   # a cold AssetFurnace can take a couple of minutes to open
-            try:
-                catalog = self.call(self.studio.get, "api/catalog")
-                break
-            except self.af.StudioError as e:
-                if "did not start" not in str(e) or attempt == 5:
-                    raise
-                self.events.put(("status", "AssetFurnace is still opening. Waiting..."))
-                self.studio._start = lambda: None   # it is already starting: don't start a second copy
-                if self.wait_alive(30):
-                    self.studio._checked = True   # it is up; don't start a second copy
+        if not studio_alive(self.studio):
+            self.events.put(("status", "Opening AssetFurnace (a cold start can take a few minutes)..."))
+            self.open_studio()
+        catalog = self.call(self.studio.get, "api/catalog")
         if not self.af.ready_engines(catalog):
             raise self.af.StudioError("AssetFurnace has no 3D engine set up. Open the AssetFurnace studio, "
                                       "Setup & Status, and install Pixal3D.")
@@ -1200,9 +1217,28 @@ def run_window(test_hook=None) -> None:
         remember()
         root.destroy()
 
+    def first_run():
+        """No settings yet (a new user): ask once where pictures and models should live."""
+        use_suggested = messagebox.askyesno(
+            "Welcome to Furnace Batch",
+            "Where should Furnace Batch keep things?\n\n"
+            f"Pictures:   {pictures_dir.get()}\n3D models:  {glbs_dir.get()}\n\n"
+            "Yes:  use these folders\nNo:  choose my own folders\n\n"
+            "You can change them any time with the Change buttons.")
+        if not use_suggested:
+            for var, title in ((pictures_dir, "Where are the pictures?"),
+                               (glbs_dir, "Where should the 3D models go?")):
+                chosen = filedialog.askdirectory(initialdir=str(Path.home()), title=title, mustexist=False)
+                if chosen:
+                    var.set(str(Path(chosen)))
+            show_folders()
+        remember()
+
     root.protocol("WM_DELETE_WINDOW", on_close)
     show_folders()
     set_running(False)
+    if not SETTINGS_FILE.exists() and not test_hook:
+        first_run()
     preview_list()
     try:
         enable_file_drop(root, drops)

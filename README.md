@@ -1,50 +1,92 @@
 # Furnace Batch
 
-Furnace Batch is a small Windows desktop app for sending a folder of pictures to AssetFurnace and collecting the resulting GLB models. It queues pictures, resumes batches, reports failures and lets you stop cleanly.
+Furnace Batch is a small Windows desktop app that turns a folder of pictures into 3D models (GLB files) using [AssetFurnace](https://github.com/Bingeljell/image-to-3dlab), unattended.
+
+Drag pictures in, choose what they are, press **START** and walk away. Each picture goes to AssetFurnace one at a time, and the finished model is saved with the same name (`goblin.png` becomes `goblin.glb`). It can resume a stopped batch, keeps going if AssetFurnace restarts, tells you why a picture failed, and can keep watching the folder for new pictures.
+
+Furnace Batch is a separate project and isn't made by the AssetFurnace authors. It doesn't include AssetFurnace or any AI models: those are installed separately.
+
+## What you need
+
+| What | Notes |
+|---|---|
+| Windows 10 or 11 | The app uses Windows-only features (drag and drop from Explorer, keep-awake, the launcher). |
+| **AssetFurnace** | Install it from [github.com/Bingeljell/image-to-3dlab](https://github.com/Bingeljell/image-to-3dlab) (Apache-2.0); see its [step-by-step guide](https://assetfurnace.com/blog/how-to-use-assetfurnace). Tested with AssetFurnace **v0.7.0**. |
+| A 3D engine set up in AssetFurnace | Open the AssetFurnace studio, go to **Setup & Status**, and install **Pixal3D**. AssetFurnace downloads its own models; Furnace Batch never downloads anything. |
+| A suitable GPU | Whatever AssetFurnace needs for its 3D engine. Each picture takes about 5–15 minutes. |
+
+Furnace Batch runs on **AssetFurnace's own Python environment** (its `.venv`). Python, Tkinter, Pillow and `requests` all come from there, so there is nothing else to `pip install`.
+
+### Where Furnace Batch looks for AssetFurnace
+
+By default: `%USERPROFILE%\image-to-3dlab`. If you installed AssetFurnace somewhere else, set the `ASSETFURNACE_HOME` environment variable to that folder before starting Furnace Batch. If the AssetFurnace studio runs on a different address than `http://127.0.0.1:8777`, set `ASSETFURNACE_URL` (an AssetFurnace setting).
+
+## Install
+
+```powershell
+git clone https://github.com/chokingzombie-gif/furnace-batch.git
+```
+
+Or download the ZIP from GitHub and unzip it anywhere you can write to (for example `Documents\Furnace Batch App`). Don't put it in `Program Files`: the app saves its settings next to itself.
 
 ## Run it
 
-Double-click `FurnaceBatch.exe`. It looks for AssetFurnace at `%USERPROFILE%\image-to-3dlab`. If AssetFurnace is installed elsewhere, set the `ASSETFURNACE_HOME` environment variable to its folder before starting Furnace Batch.
+Double-click **`FurnaceBatch.exe`** (or `FurnaceBatch.bat`). It starts `furnace_batch.py` with AssetFurnace's Python. If AssetFurnace isn't found, it says where it looked.
 
-Furnace Batch is its own app and Git repository. The 3D generation engine remains AssetFurnace, so AssetFurnace must be installed separately. Furnace Batch does not bundle AssetFurnace's Python environment, models, or generation services.
+**First run:** Furnace Batch asks where to keep things. It suggests `Documents\Furnace Batch\Pictures` for pictures and `Documents\Furnace Batch\3D Models` for models; you can pick your own folders instead. Your choice is saved in `settings.json` next to the app (see `settings.example.json` for what it holds). Change the folders any time with the **Change** buttons.
 
-## Use it
+Then:
 
-1. Drag pictures or a folder into the window, or click to choose them.
-2. Choose Object, Character, or Character that moves.
-3. Press **START**. Each picture can take several minutes.
-4. Open the models folder when the batch finishes.
+1. Drag pictures or a whole folder into the window, or click the box to choose them.
+2. Choose **Object**, **Character** or **Character that moves**, and a quality.
+3. Press **START**. AssetFurnace opens by itself if it's closed, and the computer stays awake while it works.
+4. When it's done, press **Open** next to "3D models go to".
 
-Original pictures are copied, not changed or deleted. Existing GLBs are skipped when you resume a batch. You can add pictures while a batch runs. The app writes a batch report and log in the models folder.
+Good to know:
 
-Use **Folders** in the app to choose where pictures are collected and where models are saved. Defaults are under `Documents\Furnace Batch`.
+- Pictures are copied into the pictures folder; your originals are never changed or deleted.
+- Pictures that already have a model are skipped, so pressing START again carries on where it stopped.
+- You can add pictures while a batch is running. Right-click a waiting picture to skip it; double-click any picture for details.
+- **Stop** asks whether to finish the current picture first or stop right away.
+- A `batch_report.txt` and `furnace_batch_log.txt` are written to the models folder.
+- Tips for pictures that "didn't work": one thing per picture, plain background, the whole thing in view.
+
+## Command line
+
+The same work without a window:
+
+```powershell
+& "$env:USERPROFILE\image-to-3dlab\.venv\Scripts\python.exe" furnace_batch.py --cli <pictures-folder> <models-folder> [--kind prop|character|character_moves] [--detail light|game|more] [--watch]
+```
+
+It exits with code 1 if any picture failed.
 
 ## Build the launcher
 
-The launcher is a small Windows executable built with the .NET Framework C# compiler included with Windows:
+`FurnaceBatch.exe` is a tiny launcher built from `FurnaceBatchLauncher.cs` with the C# compiler that comes with Windows (.NET Framework 4):
 
 ```powershell
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /target:winexe /out:FurnaceBatch.exe /win32icon:furnace_batch.ico /reference:System.Windows.Forms.dll FurnaceBatchLauncher.cs
 ```
 
-The launcher starts `furnace_batch.py` using AssetFurnace's own Python environment. Python dependencies and the AssetFurnace generation engine are not bundled.
+## How it talks to AssetFurnace
 
-## Command line
+Furnace Batch imports AssetFurnace's own remote-control module (`image_to_3dlab.mcp_server`) and uses its `Studio` client and the `create`, `cancel_run` and `ready_engines` functions, the same way AssetFurnace's agent tools do. It starts the studio itself when needed and never starts a second copy. It also reads finished files from AssetFurnace's `output` folder. These parts of AssetFurnace aren't a promised, stable API, so a future AssetFurnace version could need a small update here.
 
-```powershell
-& "$env:USERPROFILE\image-to-3dlab\.venv\Scripts\python.exe" furnace_batch.py --cli <pictures> <models> [--kind prop|character|character_moves] [--detail light|game|more] [--watch]
-```
+## Privacy
+
+Furnace Batch only talks to the AssetFurnace studio on your own computer; it sends nothing over the internet itself (AssetFurnace has its own settings for that). Your folders, window size and in-progress runs are kept in `settings.json`, and logs go to your models folder. Both stay on your computer and are excluded from Git.
 
 ## Files
 
-- `furnace_batch.py` — desktop app and command-line batch runner
-- `FurnaceBatch.exe` — Windows launcher
-- `FurnaceBatchLauncher.cs` — launcher source
+- `furnace_batch.py` — the app and the command-line runner
+- `FurnaceBatch.exe` / `FurnaceBatchLauncher.cs` — Windows launcher and its source
+- `FurnaceBatch.bat` — alternative launcher
 - `furnace_batch.ico` — app icon
-- `fonts/` — Courier Prime fonts, distributed under SIL Open Font License 1.1; see `fonts/OFL.txt`
-- `settings.json` — local folders and preferences, generated per user and intentionally not tracked by Git
+- `settings.example.json` — what `settings.json` holds (yours is created on first run)
+- `fonts/` — Courier Prime, under the SIL Open Font License 1.1 (`fonts/OFL.txt`)
 
 ## License
 
-Furnace Batch source and launcher are released under the MIT License. The bundled fonts have their own SIL Open Font License; see `fonts/OFL.txt`.
+Furnace Batch is released under the [MIT License](LICENSE). The bundled Courier Prime fonts are under the SIL Open Font License 1.1 (`fonts/OFL.txt`). AssetFurnace is a separate project under its own license (Apache-2.0).
