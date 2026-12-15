@@ -3,13 +3,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
-internal static class FurnaceBatchLauncher
+internal static class BatchFurnaceLauncher
 {
     [STAThread]
     private static void Main()
     {
         string app = AppDomain.CurrentDomain.BaseDirectory;
-        string script = Path.Combine(app, "furnace_batch.py");
+        string script = Path.Combine(app, "batch_furnace.py");
         string root = Environment.GetEnvironmentVariable("ASSETFURNACE_HOME");
         if (String.IsNullOrWhiteSpace(root))
             root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "image-to-3dlab");
@@ -19,13 +19,13 @@ internal static class FurnaceBatchLauncher
 
         if (!File.Exists(script))
         {
-            MessageBox.Show("Furnace Batch could not find its program files. Reinstall Furnace Batch and try again.",
-                "Furnace Batch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Batch Furnace could not find its program files. Reinstall Batch Furnace and try again.",
+                "Batch Furnace", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
         if (interpreter == null)
         {
-            MessageBox.Show("Furnace Batch needs the AssetFurnace installation to make 3D models.\n\n" +
+            MessageBox.Show("Batch Furnace needs the AssetFurnace installation to make 3D models.\n\n" +
                 "Expected it here:\n" + root + "\n\nInstall AssetFurnace there, or set ASSETFURNACE_HOME to its folder.",
                 "AssetFurnace not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -39,8 +39,8 @@ internal static class FurnaceBatchLauncher
         try { Process.Start(start); }
         catch (Exception ex)
         {
-            MessageBox.Show("Furnace Batch could not start.\n\n" + ex.Message,
-                "Furnace Batch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Batch Furnace could not start.\n\n" + ex.Message,
+                "Batch Furnace", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

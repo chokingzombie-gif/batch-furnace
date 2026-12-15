@@ -1,11 +1,11 @@
-"""Furnace Batch: turn pictures into 3D models (GLB) with AssetFurnace, unattended.
+"""Batch Furnace: turn pictures into 3D models (GLB) with AssetFurnace, unattended.
 
 Runs on AssetFurnace's own Python (its .venv) and drives the AssetFurnace studio the same
 way the studio's Create button does, through AssetFurnace's own remote control
 (image_to_3dlab.mcp_server). One picture at a time, because the studio runs one at a time.
 
-    Furnace Batch (desktop shortcut) / FurnaceBatch.bat    the app
-    python furnace_batch.py --cli IN OUT                    the same work without a window
+    Batch Furnace (desktop shortcut) / BatchFurnace.bat    the app
+    python batch_furnace.py --cli IN OUT                    the same work without a window
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from pathlib import Path
 FURNACE = Path(os.environ.get("ASSETFURNACE_HOME", str(Path.home() / "image-to-3dlab")))
 APP_DIR = Path(__file__).resolve().parent
 SETTINGS_FILE = APP_DIR / "settings.json"
-ICON_FILE = APP_DIR / "furnace_batch.ico"
+ICON_FILE = APP_DIR / "batch_furnace.ico"
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".webp")
 DEFAULT_MINUTES = 10          # first guess per picture, before any has finished
 MAX_MINUTES_PER_PICTURE = 90  # a run with no end in sight is cancelled and marked failed
@@ -35,7 +35,7 @@ WATCH_EVERY_SECONDS = 30
 STUDIO_RETRIES = 5            # how many times to wait for a studio that stopped answering
 STUDIO_OPEN_SECONDS = 300     # how long a cold AssetFurnace studio gets to open
 
-_base = Path.home() / "Documents" / "Furnace Batch"   # first-run suggestion; each user can change it
+_base = Path.home() / "Documents" / "Batch Furnace"   # first-run suggestion; each user can change it
 DEFAULT_PICTURES = _base / "Pictures"
 DEFAULT_GLBS = _base / "3D Models"
 
@@ -190,10 +190,10 @@ class Batch:
         self.stop_now = threading.Event()
         self.durations: list[float] = []
         self.started = datetime.now()
-        # A client that never starts the studio itself: Furnace Batch decides when to start it,
+        # A client that never starts the studio itself: Batch Furnace decides when to start it,
         # so a slow-opening studio never gets a second copy started beside it.
         self.studio = self.af.Studio(start=lambda: None)
-        self.log_file = self.o.glbs / "furnace_batch_log.txt"
+        self.log_file = self.o.glbs / "batch_furnace_log.txt"
         self.current: Job | None = None
 
     # -- messages out
@@ -446,7 +446,7 @@ class Batch:
 
     def write_report(self) -> None:
         jobs = list(self.jobs.values())
-        lines = [f"Furnace Batch report, {datetime.now():%Y-%m-%d %H:%M}",
+        lines = [f"Batch Furnace report, {datetime.now():%Y-%m-%d %H:%M}",
                  f"Started {self.started:%Y-%m-%d %H:%M}.  Pictures: {self.o.pictures}",
                  f"Made as: {KINDS[self.o.kind][0]}, quality {DETAILS[self.o.detail]}", ""]
         for title, st in (("Made", "done"), ("Didn't work", "failed"), ("Not done yet", "waiting"),
@@ -493,8 +493,8 @@ def load_app_fonts() -> None:
 
 
 def one_copy_only() -> bool:
-    """True if no other Furnace Batch window is open (two would fight over AssetFurnace)."""
-    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\FurnaceBatchApp")
+    """True if no other Batch Furnace window is open (two would fight over AssetFurnace)."""
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\BatchFurnaceApp")
     return ctypes.windll.kernel32.GetLastError() != 183   # ERROR_ALREADY_EXISTS
 
 
@@ -550,7 +550,7 @@ def enable_file_drop(root, drops: "queue.Queue[tuple]") -> None:
 
 
 # --------------------------------------------------------------------------- the window
-HELP_TEXT = """How to use Furnace Batch
+HELP_TEXT = """How to use Batch Furnace
 
 1.  Drag pictures into the big box (or click it to pick them).
      You can also drag in a whole folder of pictures.
@@ -589,14 +589,14 @@ def run_window(test_hook=None) -> None:
     except Exception:
         pass
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Furnace.Batch")  # its own taskbar icon
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Batch.Furnace")  # its own taskbar icon
     except Exception:
         pass
 
     if not one_copy_only():
         root = tk.Tk()
         root.withdraw()
-        messagebox.showinfo("Furnace Batch", "Furnace Batch is already open. Look for it on the taskbar.")
+        messagebox.showinfo("Batch Furnace", "Batch Furnace is already open. Look for it on the taskbar.")
         root.destroy()
         return
 
@@ -609,7 +609,7 @@ def run_window(test_hook=None) -> None:
     C = COLORS
     load_app_fonts()   # before Tk looks at the font list
     root = tk.Tk()
-    root.title("Furnace Batch")
+    root.title("Batch Furnace")
     import tkinter.font as tkfont
     have = set(tkfont.families(root))
     FONT = next((f for f in TYPEWRITER_FONTS if f in have), "Courier New")
@@ -689,7 +689,7 @@ def run_window(test_hook=None) -> None:
     # ---- header
     header = tk.Frame(root, bg=C["bg"])
     header.pack(fill="x", padx=32, pady=(22, 16))
-    label(header, "Furnace Batch", 24, True).pack(side="left")
+    label(header, "Batch Furnace", 24, True).pack(side="left")
     label(header, "    pictures in, 3D models out", 14, color=C["muted"]).pack(side="left", pady=(10, 0))
     flat_button(header, "?   How to use", lambda: show_help(), C["button"], fg=C["ink"], hover=C["line"],
                 size=12, bold=False).pack(side="right")
@@ -1034,15 +1034,15 @@ def run_window(test_hook=None) -> None:
             elif p.is_file():
                 files.append(p)
         if not files:
-            messagebox.showinfo("Furnace Batch", "No pictures found there. Use PNG, JPG or WEBP pictures.")
+            messagebox.showinfo("Batch Furnace", "No pictures found there. Use PNG, JPG or WEBP pictures.")
             return
         try:
             copied, ignored = copy_in(files)
         except OSError as e:
-            messagebox.showerror("Furnace Batch", f"Couldn't copy the pictures in: {e}")
+            messagebox.showerror("Batch Furnace", f"Couldn't copy the pictures in: {e}")
             return
         if ignored:
-            messagebox.showinfo("Furnace Batch", f"{ignored} file(s) were left out because they aren't "
+            messagebox.showinfo("Batch Furnace", f"{ignored} file(s) were left out because they aren't "
                                                  "PNG, JPG or WEBP pictures.")
         if running():
             status_var.set(f"Added {copied} picture(s). They'll be made after the ones already waiting.")
@@ -1079,7 +1079,7 @@ def run_window(test_hook=None) -> None:
         picture = next((p for p, r in state["rows"].items() if r == sel[0]), None)
         job = state["jobs"].get(picture)
         if not job or job.status != "waiting":
-            messagebox.showinfo("Furnace Batch", "Only pictures that are waiting can be skipped.")
+            messagebox.showinfo("Batch Furnace", "Only pictures that are waiting can be skipped.")
             return
         state.setdefault("skipped_by_user", set()).add(picture)
         if running() and state["batch"]:
@@ -1094,24 +1094,24 @@ def run_window(test_hook=None) -> None:
             return
         pics, glbs = Path(pictures_dir.get()), Path(glbs_dir.get())
         if pics.resolve() == glbs.resolve():
-            messagebox.showerror("Furnace Batch", "The pictures and the 3D models need different folders. "
+            messagebox.showerror("Batch Furnace", "The pictures and the 3D models need different folders. "
                                                   "Press Change next to one of them.")
             return
         try:
             pics.mkdir(parents=True, exist_ok=True)
             glbs.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            messagebox.showerror("Furnace Batch", f"Couldn't use that folder: {e}")
+            messagebox.showerror("Batch Furnace", f"Couldn't use that folder: {e}")
             return
         preview_list()
         if not any(j.status == "waiting" for j in state["jobs"].values()) and not watch_var.get():
-            messagebox.showinfo("Furnace Batch", "There are no new pictures to make. Drag some pictures in first.")
+            messagebox.showinfo("Batch Furnace", "There are no new pictures to make. Drag some pictures in first.")
             return
         remember()
         try:
             batch = Batch(Options(pics, glbs, kind_var.get(), detail_var.get(), watch_var.get()), events)
         except Exception as e:
-            messagebox.showerror("Furnace Batch", "Couldn't find AssetFurnace in\n"
+            messagebox.showerror("Batch Furnace", "Couldn't find AssetFurnace in\n"
                                                   f"{FURNACE}\n\n{short_error(e)}")
             return
         for p in state.get("skipped_by_user", set()):
@@ -1149,7 +1149,7 @@ def run_window(test_hook=None) -> None:
 
     def show_help():
         win = tk.Toplevel(root, bg=C["card"])
-        win.title("How to use Furnace Batch")
+        win.title("How to use Batch Furnace")
         win.transient(root)
         tk.Label(win, text=HELP_TEXT, justify="left", font=(FONT, 11), bg=C["card"], fg=C["ink"],
                  padx=24, pady=18).pack()
@@ -1195,7 +1195,7 @@ def run_window(test_hook=None) -> None:
                     status_var.set("Waiting for more pictures. Drag them in any time.")
                     continue
                 elif kind == "fatal":
-                    messagebox.showerror("Furnace Batch", payload)
+                    messagebox.showerror("Batch Furnace", payload)
                 elif kind == "finished":
                     state["thread"].join(timeout=5)
                     set_running(False)
@@ -1210,9 +1210,9 @@ def run_window(test_hook=None) -> None:
     def on_close():
         if running():
             if not messagebox.askyesno(
-                    "Furnace Batch",
+                    "Batch Furnace",
                     "It's still working. Close anyway?\n\nThe picture being made keeps going in AssetFurnace. "
-                    "Open Furnace Batch and press START later to carry on."):
+                    "Open Batch Furnace and press START later to carry on."):
                 return
         remember()
         root.destroy()
@@ -1220,8 +1220,8 @@ def run_window(test_hook=None) -> None:
     def first_run():
         """No settings yet (a new user): ask once where pictures and models should live."""
         use_suggested = messagebox.askyesno(
-            "Welcome to Furnace Batch",
-            "Where should Furnace Batch keep things?\n\n"
+            "Welcome to Batch Furnace",
+            "Where should Batch Furnace keep things?\n\n"
             f"Pictures:   {pictures_dir.get()}\n3D models:  {glbs_dir.get()}\n\n"
             "Yes:  use these folders\nNo:  choose my own folders\n\n"
             "You can change them any time with the Change buttons.")
@@ -1252,7 +1252,7 @@ def run_window(test_hook=None) -> None:
 
 # --------------------------------------------------------------------------- no window
 def run_cli(argv: list[str]) -> int:
-    p = argparse.ArgumentParser(description="Furnace Batch without a window.")
+    p = argparse.ArgumentParser(description="Batch Furnace without a window.")
     p.add_argument("pictures", type=Path)
     p.add_argument("glbs", type=Path)
     p.add_argument("--kind", choices=list(KINDS), default="prop")
